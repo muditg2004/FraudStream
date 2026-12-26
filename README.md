@@ -1,9 +1,10 @@
 # FraudStream
 
 An educational project for learning event-driven fraud detection with synthetic
-transactions. Milestone 2 adds a synthetic producer that publishes validated
-events to Kafka. The database schema and health API are in place. Stream
-processing, scoring, persistence, training and business endpoints are planned.
+transactions. The producer publishes validated synthetic events to Kafka.
+Milestone 3 adds offline training, evaluation and standalone prediction.
+The schema and health API are in place. Consumer processing, transaction
+persistence, hybrid scoring and business endpoints remain planned.
 
 See [architecture](docs/architecture.md) and [event contract](docs/event-contract.md).
 
@@ -31,6 +32,25 @@ docker compose ps
 If using uv, replace the first two lines with `uv venv --python 3.12` and
 `uv pip install -c constraints.txt -e ".[dev]"`. Preserve the local .env after
 first startup. PostgreSQL initializes credentials only on a new volume.
+
+## Offline machine learning
+
+After installing the Python dependencies above, run either command without
+Kafka, PostgreSQL or a .env file. Existing environments need the updated pins.
+
+```powershell
+.\.venv\Scripts\python.exe -m fraudstream.ml.train --size 3000 --accounts 150 --anomaly-rate 0.05 --output artifacts/smoke
+.\.venv\Scripts\python.exe -m fraudstream.ml.train
+```
+
+The default run creates local reports, plots and a trusted pipeline in
+`artifacts/ml`. See [evaluation](docs/ml-evaluation.md) and the
+[feature contract](docs/feature-contract.md). Training and evaluation use
+synthetic data exclusively. The selected logistic model scored 0.05491
+average precision and 0.70628 ROC-AUC on the held-out test set. At the frozen
+cutoff it achieved 9.72% precision and 8.30% recall (TN=14488, FP=223,
+FN=265, TP=24). Scores are uncalibrated estimates. Real-world fraud detection
+effectiveness has not been established.
 
 ## Synthetic producer
 

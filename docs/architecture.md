@@ -29,9 +29,20 @@ Only the validated event crosses the Kafka boundary. The publisher tracks
 broker acknowledgments independently of local queue acceptance. See
 [simulation](simulation.md) for replay, partitioning and failure behavior.
 
+## Offline model
+
+The training CLI uses the simulator directly. Three independent populations
+produce ordered batches in memory. Training fits preprocessing and classifiers,
+validation selects a pipeline and threshold, and the held-out partition measures
+the frozen choice. No messages are consumed and no database is accessed.
+The local Joblib pipeline and JSON metadata feed a reusable Predictor.
+It shares the [transaction extractor](feature-contract.md) with training.
+See [evaluation](ml-evaluation.md) for regeneration and trust requirements.
+
 ## Planned
 
 Consumers in fraud-detector-v1 will validate events, maintain account state,
 compute features, apply rules and a trained model, and persist results.
-The dead-letter topic is reserved for rejected events. Training and query
-endpoints are future work. Downstream deduplication remains future work.
+The dead-letter topic is reserved for rejected events. A future consumer can
+load one Predictor at startup and score validated events. Hybrid policy,
+query endpoints and downstream deduplication remain future work.

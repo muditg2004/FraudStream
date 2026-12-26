@@ -13,4 +13,5 @@ artifacts/*
 !artifacts/.gitkeep
 *.csv
 *.parquet
+*.joblib
 *.log
