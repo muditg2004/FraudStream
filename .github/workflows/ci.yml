@@ -1,0 +1,46 @@
+name: Milestone 1
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -c constraints.txt -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest -m unit -v
+      - name: Start isolated services
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          docker compose up -d --wait --wait-timeout 180 postgres kafka
+          docker compose run --rm topics
+      - name: Exercise migrations on CI database
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+          alembic check
+      - name: Run integration tests and reject skips
+        run: |
+          pytest -m integration -v --junitxml="$RUNNER_TEMP/integration.xml"
+          python - "$RUNNER_TEMP/integration.xml" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+
+          results = ElementTree.parse(sys.argv[1])
+          if results.findall(".//skipped"):
+              sys.exit("Integration tests must run without skips")
+          PY
+      - if: failure() && hashFiles('.env') != ''
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 100
+      - if: always() && hashFiles('.env') != ''
+        run: docker compose down -v --remove-orphans

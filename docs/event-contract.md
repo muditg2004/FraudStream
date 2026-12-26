@@ -1,0 +1,31 @@
+# Transaction v1
+
+The future Kafka key must match `account_id` exactly (UTF-8). The value is UTF-8 JSON.
+All fields are required. Unknown fields, including ground-truth labels, are rejected.
+
+```json
+{
+  "schema_version": 1,
+  "transaction_id": "b9a73a41-201a-4d51-a789-7b842f81ac02",
+  "account_id": "ACC-000124",
+  "event_time": "2026-12-25T18:00:00Z",
+  "amount_minor": 125000,
+  "currency": "INR",
+  "merchant_id": "MER-0042",
+  "merchant_category": "electronics",
+  "channel": "online",
+  "country": "IN",
+  "device_id": "DEV-0082"
+}
+```
+
+- Version is integer 1. Transaction ID is a UUID.
+- Account, merchant and device IDs each contain 1–64 non-whitespace characters.
+- Use an ISO 8601 timestamp with T and Z or an explicit offset. Serialization normalizes to UTC.
+- Amount is an integer from 1 through 9223372036854775807 paise. Currency is INR.
+- Channels are `online`, `pos` and `atm`.
+- Categories are `electronics`, `groceries`, `travel`, `dining` and `other`.
+- Country uses two uppercase ASCII letters. Only the format is checked.
+
+Use `TransactionEvent.model_validate_json(data)` to parse and `event.model_dump_json()`
+for compact, deterministic output in declaration order.

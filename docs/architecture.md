@@ -1,0 +1,32 @@
+# Architecture
+
+## Implemented
+
+Compose runs a combined KRaft controller and broker plus PostgreSQL on a private
+project network. Host ports bind to loopback. Containers use kafka:29092 and
+postgres:5432. Host clients use 127.0.0.1 ports 9092 and 5432. Separate named
+volumes retain Kafka metadata and logs and the database across restarts.
+
+The topics job waits for Kafka and creates transactions.v1 (3 partitions)
+and transactions.dlq.v1 (1 partition), each with one replica. Automatic creation
+is disabled. Rerunning the job preserves existing topics. Integration tests detect
+partition drift. The API profile has only a PostgreSQL dependency. Liveness has
+no network dependency and readiness issues SELECT 1.
+
+Alembic owns the schema. Transactions store positive BIGINT amounts and index
+account/time and processing time. Account state tracks maximum event time per
+account. Assessments share the transaction primary key. A unique foreign key
+limits alerts to one per assessment. Scores are bounded to [0,1] and risk levels
+to LOW, MEDIUM or HIGH. JSONB stores snapshots and reasons. Alerts are indexed
+by level and creation time. Sessions use UTC and timestamp columns preserve instants.
+
+Application logs use the fraudstream namespace and JSON with an allowlist for
+context. Use constant event messages. Never put credentials or payloads in messages.
+
+## Planned
+
+A producer will send synthetic events keyed by account to transactions.v1.
+Consumers in fraud-detector-v1 will validate events, maintain account state,
+compute features, apply rules and a trained model, and persist results.
+The dead-letter topic is reserved for rejected events. Training and query
+endpoints are future work. Delivery semantics remain undecided.

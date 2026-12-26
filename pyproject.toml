@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fraudstream"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+ "alembic==1.17.2",
+ "confluent-kafka==2.12.2",
+ "fastapi==0.124.4",
+ "psycopg[binary]==3.3.2",
+ "pydantic==2.12.5",
+ "pydantic-settings==2.12.0",
+ "SQLAlchemy==2.0.45",
+ "uvicorn==0.38.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.0.2", "ruff==0.14.10", "httpx==0.28.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = ["unit: isolated checks", "integration: requires PostgreSQL and Kafka"]
+
+[tool.ruff.lint]
+extend-select = ["I"]
