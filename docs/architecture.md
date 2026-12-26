@@ -23,10 +23,15 @@ by level and creation time. Sessions use UTC and timestamp columns preserve inst
 Application logs use the fraudstream namespace and JSON with an allowlist for
 context. Use constant event messages. Never put credentials or payloads in messages.
 
+The optional stream profile runs the synthetic producer after topic initialization.
+It uses the same Dockerfile as the API and requires no database connection.
+Only the validated event crosses the Kafka boundary. The publisher tracks
+broker acknowledgments independently of local queue acceptance. See
+[simulation](simulation.md) for replay, partitioning and failure behavior.
+
 ## Planned
 
-A producer will send synthetic events keyed by account to transactions.v1.
 Consumers in fraud-detector-v1 will validate events, maintain account state,
 compute features, apply rules and a trained model, and persist results.
 The dead-letter topic is reserved for rejected events. Training and query
-endpoints are future work. Delivery semantics remain undecided.
+endpoints are future work. Downstream deduplication remains future work.

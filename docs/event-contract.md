@@ -1,6 +1,8 @@
 # Transaction v1
 
-The future Kafka key must match `account_id` exactly (UTF-8). The value is UTF-8 JSON.
+The producer uses `account_id` exactly as the Kafka key (UTF-8). The value is UTF-8 JSON.
+The simulation ID and synthetic label stay offline. No Kafka headers are added.
+Replaying a simulation reuses transaction IDs. See [simulation](simulation.md).
 All fields are required. Unknown fields, including ground-truth labels, are rejected.
 
 ```json

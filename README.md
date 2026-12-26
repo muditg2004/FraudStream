@@ -1,10 +1,9 @@
 # FraudStream
 
 An educational project for learning event-driven fraud detection with synthetic
-transactions. Milestone 1 provides infrastructure, a validated transaction
-contract, database schema and health API. The planned flow is producer → Kafka →
-stateful consumer → rules and ML → PostgreSQL → query API. All processing,
-training and business endpoints remain future work.
+transactions. Milestone 2 adds a synthetic producer that publishes validated
+events to Kafka. The database schema and health API are in place. Stream
+processing, scoring, persistence, training and business endpoints are planned.
 
 See [architecture](docs/architecture.md) and [event contract](docs/event-contract.md).
 
@@ -33,6 +32,22 @@ If using uv, replace the first two lines with `uv venv --python 3.12` and
 `uv pip install -c constraints.txt -e ".[dev]"`. Preserve the local .env after
 first startup. PostgreSQL initializes credentials only on a new volume.
 
+## Synthetic producer
+
+After setup, choose either host or Docker execution. Both examples use live
+UTC timestamps and a fresh account population. For exact replay, specify
+`--start`, `--seed` and `--simulation-id` and keep generator settings identical.
+Use a new simulation ID whenever those inputs change to avoid conflicting IDs.
+
+```powershell
+.\.venv\Scripts\python.exe -m fraudstream.producer --count 1000 --tps 250
+docker compose build producer
+docker compose run --rm producer --count 100 --tps 50
+```
+
+See [simulation](docs/simulation.md) for reproducible runs, continuous
+streaming, delivery counters and shutdown behavior.
+
 ## Health API
 
 ```powershell
@@ -52,11 +67,11 @@ Docker use `docker compose run --rm api alembic upgrade head`.
 .\.venv\Scripts\ruff.exe format --check .
 .\.venv\Scripts\pytest.exe -m unit
 .\.venv\Scripts\pytest.exe -m integration
-docker compose --profile app down
+docker compose --profile app --profile stream down
 ```
 
 Integration requires both services and initialized topics. Tests read Kafka
-metadata and create, migrate and drop a randomly named test database using
+metadata, create and delete a unique Kafka topic, and migrate a temporary database using
 the local role's CREATEDB privilege. Infrastructure failures fail the tests.
 Only on a disposable database, run `.\.venv\Scripts\alembic.exe downgrade base`
 to drop all four tables, then repeat the upgrade. Shutdown retains named volumes.
@@ -69,5 +84,5 @@ Kafka 4.1.1 in KRaft mode, PostgreSQL 17.12, SQLAlchemy 2, Psycopg 3, Alembic,
 Pytest, Ruff, Docker Compose and GitHub Actions.
 
 Single broker, single database, plaintext development networking and no high
-availability. Readiness checks database connectivity only. No delivery guarantees.
+availability. Readiness checks database connectivity only. Replays can duplicate events.
 Use synthetic data only. Keep secrets in the ignored .env file.
