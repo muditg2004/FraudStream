@@ -31,3 +31,12 @@ All fields are required. Unknown fields, including ground-truth labels, are reje
 
 Use `TransactionEvent.model_validate_json(data)` to parse and `event.model_dump_json()`
 for compact, deterministic output in declaration order.
+
+## Consumer rejection
+
+The Kafka key must equal the UTF-8 bytes of account_id. Missing payloads,
+encoding, JSON, schema and key errors and conflicting reuse of a transaction
+UUID follow the [dead-letter contract](dlq-contract.md). A matching UUID and
+identical validated content require complete persisted effects before
+acknowledgment. A missing assessment or inconsistent snapshot stops processing.
+The transaction schema and account partition key are unchanged.

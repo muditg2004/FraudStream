@@ -111,6 +111,9 @@ def test_unconfirmed_offset(event, failure):
     msg.error.return_value = None
     consumer = Mock()
     consumer.poll.return_value = msg
+    consumer.subscribe.side_effect = lambda topics, **kwargs: kwargs["on_assign"](
+        consumer, [TopicPartition("events", 2)]
+    )
     if isinstance(failure, list):
         consumer.commit.return_value = failure
     else:

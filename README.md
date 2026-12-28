@@ -2,7 +2,8 @@
 
 An educational project for learning event-driven fraud detection with synthetic
 transactions. The producer publishes validated synthetic events to Kafka.
-Milestone 4 consumes events and combines model and behavioral signals.
+The consumer combines model and behavioral signals. Milestone 5 adds bounded
+database retries, acknowledged dead letters and recovery by replay.
 PostgreSQL stores transactions, assessments and alerts. The API provides
 health checks only.
 
@@ -82,7 +83,10 @@ run the following finite demonstration.
 
 Omit `--count` for continuous consumption. For Docker use
 `docker compose up -d --build --scale consumer=2 consumer`.
-Instances share offsets. Finite consumers wait for enough unread records.
+Instances share offsets. Permanent input errors count toward --count once
+resolved through the [DLQ](docs/dlq-contract.md). On unresolved failure,
+inspect the logs and follow [recovery and outage tests](docs/failure-recovery.md).
+Finite consumers wait for enough unread records.
 See [processing flow](docs/processing-flow.md) and [scoring policy](docs/scoring-policy.md).
 
 ## Health API

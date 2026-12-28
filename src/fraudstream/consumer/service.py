@@ -33,9 +33,9 @@ def confirm_duplicate(db: Session, event: TransactionEvent) -> None:
     """Check durable effects without re-running inference or reading new history."""
     key = event.transaction_id
     existing = db.get(Transaction, key)
-    if existing is None or any(
-        getattr(existing, k) != v for k, v in event.model_dump().items()
-    ):
+    if existing is None:
+        raise RuntimeError("Missing stored transaction after ID collision")
+    if any(getattr(existing, k) != v for k, v in event.model_dump().items()):
         raise Conflict("Transaction payload conflict")
     state = db.get(AccountState, event.account_id)
     assessment = db.get(RiskAssessment, key)

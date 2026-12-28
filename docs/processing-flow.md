@@ -71,7 +71,11 @@ Missing or incompatible prerequisites prevent consumption.
    [hybrid-v1](scoring-policy.md). Persist the late flag, assessment, snapshot,
    structured reasons and any alert. Advance max_event_time only forward and
    refresh updated_at. A failure rolls the entire transaction back.
-5. Only after database commit or a confirmed duplicate, synchronously commit
+5. Permanent input errors and conflicting UUIDs follow the
+   [DLQ path](dlq-contract.md). For transient database failures repeat steps
+   2 through 4 within [retry limits](failure-recovery.md).
+6. Only after database commit, duplicate confirmation or successful
+   dead-letter acknowledgment, synchronously commit
    offset + 1 for that partition. Require exactly one error-free result matching
    the requested topic, partition and next offset. Any exception or mismatch
    stops the instance before another poll. Closing does not auto-commit.
@@ -93,10 +97,17 @@ transactions, confirmed duplicates, invalid inputs (including conflicts),
 alerts committed, processing_failures during business processing,
 committed_offsets confirmed synchronously and commit_failures. A committed
 transaction can count as processed even if Kafka acknowledgment fails.
-Elapsed seconds include startup and close. Poll and startup errors exit nonzero
+Elapsed seconds include startup and close. Fatal poll and startup errors exit nonzero
 without counting a data record. An interrupted run reports interrupted=true.
 
-An unresolved record stops the instance with nonzero status. Restart may meet
-the same offending record again. No automated skipping, DLQ routing, retry
-workflow or outage recovery is implemented. Those reliability concerns remain
-for Milestone 5.
+Retries do not increment received. transient_failures counts failed attempts,
+retries counts extra attempts started and exhausted counts spent retry
+budgets. processing_failures counts unresolved business processing exits,
+including internal_failures for unexpected non-retry failures. dead_lettered
+counts confirmed publications and dlq_failures includes unresolved deliveries.
+assignments, revocations and losses count callback invocations. poll_errors
+counts broker notifications, potentially many per outage. A hard exit can
+prevent the final summary. Reconcile Kafka positions with database rows.
+
+An unresolved record stops the instance with nonzero status.
+[Recovery instructions](failure-recovery.md) cover restart and replay.

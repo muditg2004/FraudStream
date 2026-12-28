@@ -26,6 +26,11 @@ class JsonFormatter(logging.Formatter):
             "model_version",
             "error_type",
             "group_id",
+            "attempt",
+            "delay_ms",
+            "reason",
+            "partitions",
+            "kafka_code",
         ):
             value = getattr(record, key, None)
             if isinstance(value, (int, str)):

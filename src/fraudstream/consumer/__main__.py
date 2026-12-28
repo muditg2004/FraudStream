@@ -11,9 +11,10 @@ from sqlalchemy import text
 
 from fraudstream.common.config import Settings
 from fraudstream.common.logging import configure_logging
+from fraudstream.consumer.dead_letter import DeadLetters
 from fraudstream.consumer.service import Processor
-from fraudstream.consumer.stream import Counters, client, consume
-from fraudstream.database.session import make_engine, session_factory
+from fraudstream.consumer.stream import Counters, Ownership, client, consume
+from fraudstream.database.session import consumer_engine, session_factory
 from fraudstream.detection.inference import Predictor
 
 logger = logging.getLogger("fraudstream.consumer")
@@ -35,7 +36,7 @@ def main(argv=None):
         signal.signal(sig, lambda *_: stop.set())
     stats = Counters()
     start = monotonic()
-    engine = make_engine(settings)
+    engine = consumer_engine(settings)
     stage = "trusted model missing or incompatible"
     try:
         predictor = Predictor(args.model_dir or settings.model_dir)
@@ -61,13 +62,18 @@ def main(argv=None):
                 model_version=predictor.model_version,
             ),
         )
+        owner = Ownership(stats)
+        dlq = DeadLetters(settings)
         consume(
-            client(settings),
+            client(settings, owner),
             settings.transaction_topic,
             processor,
             stats,
             stop,
             args.count,
+            ownership=owner,
+            limits=settings.recovery,
+            dlq=dlq,
         )
     except Exception as error:
         logger.error(stage, extra={"error_type": type(error).__name__})

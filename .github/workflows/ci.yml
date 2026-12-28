@@ -29,8 +29,9 @@ jobs:
           alembic upgrade head
           alembic check
       - name: Run integration tests and reject skips
+        timeout-minutes: 9
         run: |
-          pytest -m integration -v --junitxml="$RUNNER_TEMP/integration.xml"
+          pytest -m integration -v --durations=10 --junitxml="$RUNNER_TEMP/integration.xml"
           python - "$RUNNER_TEMP/integration.xml" <<'PY'
           import sys
           from xml.etree import ElementTree

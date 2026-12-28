@@ -45,5 +45,9 @@ The detect profile runs sequential consumers in fraud-detector-v1. Each loads
 one trusted Predictor. PostgreSQL serializes updates for each account. The
 consumer commits offsets synchronously after a durable assessment or confirmed
 replay. See [processing flow](processing-flow.md) and [policy](scoring-policy.md).
-DLQ routing, retry and outage recovery are Milestone 5 work. Business endpoints
-and independent hybrid performance evaluation are also future work.
+On permanent rejection the same consumer sends a metadata-only
+[dead letter](dlq-contract.md) and waits for its Kafka delivery callback
+before committing the source position. Eligible database failures retry the
+same record in a fresh transaction. Unresolved outcomes stop that instance.
+See [failure recovery](failure-recovery.md) for the separate durability
+boundaries, group ownership and single-broker limits.

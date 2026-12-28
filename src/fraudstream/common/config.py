@@ -36,12 +36,32 @@ class Rules(BaseModel):
         return self
 
 
+class Recovery(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+    attempts: int = Field(default=4, ge=1, le=10)
+    initial_ms: int = Field(default=250, ge=1, le=10000)
+    max_ms: int = Field(default=2000, ge=1, le=10000)
+    budget_ms: int = Field(default=15000, ge=1, le=60000)
+    connect_seconds: int = Field(default=3, ge=2, le=10)
+    pool_seconds: int = Field(default=3, ge=1, le=10)
+    lock_ms: int = Field(default=2000, ge=1, le=10000)
+    statement_ms: int = Field(default=5000, ge=2, le=15000)
+    dlq_ms: int = Field(default=5000, ge=500, le=15000)
+
+    @model_validator(mode="after")
+    def bounds(self):
+        if self.initial_ms > self.max_ms or self.lock_ms >= self.statement_ms:
+            raise ValueError("Invalid retry delay or database timeout bounds")
+        return self
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env", hide_input_in_errors=True, env_nested_delimiter="__"
     )
     model_dir: Path = Path("artifacts/ml")
     rules: Rules = Rules()
+    recovery: Recovery = Recovery()
     app_env: Literal["development", "test", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     postgres_host: Name = "127.0.0.1"
