@@ -4,8 +4,8 @@ An educational project for learning event-driven fraud detection with synthetic
 transactions. The producer publishes validated synthetic events to Kafka.
 The consumer combines model and behavioral signals. Milestone 5 adds bounded
 database retries, acknowledged dead letters and recovery by replay.
-PostgreSQL stores transactions, assessments and alerts. The API provides
-health checks only.
+PostgreSQL stores transactions, assessments and alerts. The read-only API exposes
+committed decisions, behavioral evidence, alerts and database statistics.
 
 See [architecture](docs/architecture.md) and [event contract](docs/event-contract.md).
 
@@ -89,16 +89,29 @@ inspect the logs and follow [recovery and outage tests](docs/failure-recovery.md
 Finite consumers wait for enough unread records.
 See [processing flow](docs/processing-flow.md) and [scoring policy](docs/scoring-policy.md).
 
-## Health API
+## Read-only REST API
+
+After the database migration above, start the API and open
+[Swagger UI](http://127.0.0.1:8000/docs). The API needs PostgreSQL only.
+It reads the original decisions even when Kafka and the consumer are offline.
+An empty migrated database returns empty lists and zero counts.
 
 ```powershell
 docker compose up -d --build api
 Invoke-RestMethod http://127.0.0.1:8000/health/live
 Invoke-RestMethod http://127.0.0.1:8000/health/ready
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/stats
+$page = Invoke-RestMethod 'http://127.0.0.1:8000/api/v1/transactions?limit=5'
+$page.items
+Invoke-RestMethod 'http://127.0.0.1:8000/api/v1/alerts?risk_level=HIGH'
 ```
 
+See the [API contract](docs/api-contract.md) for detail endpoints, filters,
+cursor examples and score interpretation. This unauthenticated demonstration
+is for local synthetic data only.
+
 Allow a few seconds for startup. For a host process instead, run
-`.\.venv\Scripts\uvicorn.exe fraudstream.api.main:app`. For migrations inside
+`.\.venv\Scripts\uvicorn.exe fraudstream.api.main:app --no-access-log`. For migrations inside
 Docker use `docker compose run --rm api alembic upgrade head`.
 
 ## Verification and shutdown
@@ -129,5 +142,5 @@ Kafka 4.1.1 in KRaft mode, PostgreSQL 17.12, SQLAlchemy 2, Psycopg 3, Alembic,
 Pytest, Ruff, Docker Compose and GitHub Actions.
 
 Single broker, single database, plaintext development networking and no high
-availability. Readiness checks database connectivity only. Replays can duplicate events.
+availability. API readiness checks PostgreSQL connectivity, migration and table access. Replays can duplicate events.
 Use synthetic data only. Keep secrets in the ignored .env file.

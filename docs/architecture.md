@@ -11,7 +11,8 @@ The topics job waits for Kafka and creates transactions.v1 (3 partitions)
 and transactions.dlq.v1 (1 partition), each with one replica. Automatic creation
 is disabled. Rerunning the job preserves existing topics. Integration tests detect
 partition drift. The API profile has only a PostgreSQL dependency. Liveness has
-no network dependency and readiness issues SELECT 1.
+no network dependency. API readiness checks the migration revision and reads
+the schema of all four tables without fetching business rows.
 
 Alembic owns the schema. Transactions store positive BIGINT amounts and index
 account/time and processing time. Account state tracks maximum event time per
@@ -51,3 +52,22 @@ before committing the source position. Eligible database failures retry the
 same record in a fresh transaction. Unresolved outcomes stop that instance.
 See [failure recovery](failure-recovery.md) for the separate durability
 boundaries, group ownership and single-broker limits.
+
+
+## Read-only HTTP access
+
+The [v1 API](api-contract.md) reads committed PostgreSQL results. FastAPI
+owns one SQLAlchemy engine per application lifespan unless a caller injects
+one. Synchronous handlers use request-scoped sessions. The API's own
+connections default to read-only transactions. The producer, consumer and
+migration engines retain their existing behavior.
+
+Transaction queries join assessments and optionally alerts. Detail queries
+keep the transaction visible if its assessment disappears, so the API can
+report a consistency error. Alert pages start from fraud_alerts. Keyset
+pagination uses a timestamp and UUID. Statistics use one SQL statement with
+independent aggregates, avoiding row multiplication across joins.
+
+There is no Kafka or model call on this path. Historical scores, feature
+snapshots and reasons come from the original decision. A healthy API can
+serve stale results if ingestion stops. Check the consumer and broker separately.

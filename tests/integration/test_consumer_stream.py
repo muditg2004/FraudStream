@@ -7,11 +7,13 @@ from uuid import uuid4
 import pytest
 from confluent_kafka import TopicPartition
 from confluent_kafka.admin import AdminClient, NewTopic
+from fastapi.testclient import TestClient
 from psycopg.errors import TransactionResolutionUnknown
 from sqlalchemy import event as sql_event
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError, OperationalError
 
+from fraudstream.api.main import create_app
 from fraudstream.common.config import Recovery, Settings
 from fraudstream.consumer.dead_letter import DeadLetter, DeadLetters
 from fraudstream.consumer.service import Processor
@@ -27,6 +29,7 @@ from fraudstream.detection.inference import Predictor
 from fraudstream.ml.data import Config
 from fraudstream.ml.train import train
 from fraudstream.producer.publisher import kafka_producer
+from fraudstream.producer.publisher import publish as publish_stream
 from fraudstream.producer.simulation import Simulation, samples
 
 pytestmark = pytest.mark.integration
@@ -530,3 +533,32 @@ def test_uncertain_database_commit(database, predictor, isolated, monkeypatch):
         assert db.scalars(
             select(FraudAlert).where(FraudAlert.transaction_id == tx.transaction_id)
         ).one()
+
+
+def test_stream_to_rest(database, predictor, isolated):
+    simulation = Simulation(seed=84, accounts=1, start="2026-12-01T00:00:00Z")
+    expected = [s.event for s in islice(samples(simulation), 12)]
+    report = publish_stream(
+        kafka_producer(isolated.kafka_bootstrap_servers),
+        isolated.transaction_topic,
+        simulation,
+        12,
+        100,
+        Event(),
+    )
+    assert report.acknowledged == 12
+    proc = Processor(session_factory(database), predictor, isolated.rules)
+    counters = Counters()
+    run_until_failure(isolated, proc, counters, 12)
+    assert counters.processed == position(isolated) == 12
+    with TestClient(create_app(database)) as http:
+        account = expected[0].account_id
+        page = http.get("/api/v1/transactions", params={"account_id": account}).json()
+        assert {x["transaction_id"] for x in page["items"]} == {
+            str(x.transaction_id) for x in expected
+        }
+        item = http.get(f"/api/v1/transactions/{expected[-1].transaction_id}").json()
+        assert item["feature_snapshot"]["prior_count"] == 11
+        assert item["feature_snapshot"]["artifact_sha256"] == predictor.artifact_sha256
+        assert item["risk_level"] == "HIGH"
+        assert http.get("/api/v1/alerts/" + item["alert_id"]).json() == item

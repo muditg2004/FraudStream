@@ -18,12 +18,16 @@ def consumer_engine(settings: Settings) -> Engine:
     )
 
 
-def make_engine(settings: Settings) -> Engine:
+def make_engine(settings: Settings, *, api: bool = False) -> Engine:
+    options = "-c timezone=UTC"
+    if api:
+        options += " -c default_transaction_read_only=on -c statement_timeout=5000"
     return create_engine(
         settings.database_url,
         pool_pre_ping=True,
         hide_parameters=True,
-        connect_args={"options": "-c timezone=UTC", "connect_timeout": 3},
+        pool_timeout=3 if api else 30,
+        connect_args={"options": options, "connect_timeout": 3},
     )
 
 
