@@ -18,7 +18,7 @@ jobs:
       - name: Start isolated services
         run: |
           cp .env.example .env
-          docker compose config --quiet
+          docker compose --profile app --profile stream --profile detect config --quiet
           docker compose build api
           docker compose up -d --wait --wait-timeout 180 postgres kafka
           docker compose run --rm topics

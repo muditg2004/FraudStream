@@ -1,6 +1,14 @@
+from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    StringConstraints,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -10,8 +18,30 @@ Topic = Annotated[
 ]
 
 
+class Rules(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+    min_history: int = Field(default=5, ge=2)
+    velocity: int = Field(default=5, ge=2)
+    strong_velocity: int = Field(default=10, ge=3)
+    spend_ratio: float = Field(default=3, gt=1)
+    strong_spend_ratio: float = Field(default=6, gt=1)
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if (
+            self.velocity >= self.strong_velocity
+            or self.spend_ratio >= self.strong_spend_ratio
+        ):
+            raise ValueError("Strong thresholds must exceed ordinary thresholds")
+        return self
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", hide_input_in_errors=True)
+    model_config = SettingsConfigDict(
+        env_file=".env", hide_input_in_errors=True, env_nested_delimiter="__"
+    )
+    model_dir: Path = Path("artifacts/ml")
+    rules: Rules = Rules()
     app_env: Literal["development", "test", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     postgres_host: Name = "127.0.0.1"

@@ -16,7 +16,17 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
             "service": self.service,
         }
-        for key in ("request_id", "topic", "partition", "offset", "status_code"):
+        for key in (
+            "request_id",
+            "topic",
+            "partition",
+            "offset",
+            "status_code",
+            "risk_level",
+            "model_version",
+            "error_type",
+            "group_id",
+        ):
             value = getattr(record, key, None)
             if isinstance(value, (int, str)):
                 fields[key] = value

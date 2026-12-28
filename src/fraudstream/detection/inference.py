@@ -14,6 +14,7 @@ class Predictor:
     def __init__(self, directory: Path | str):
         self._pipeline, metadata = load(Path(directory))
         self.model_version = metadata["model_version"]
+        self.artifact_sha256 = metadata["sha256"]
         self.threshold = metadata["threshold"]
 
     def predict(self, event: TransactionEvent) -> float:

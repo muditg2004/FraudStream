@@ -39,10 +39,11 @@ The local Joblib pipeline and JSON metadata feed a reusable Predictor.
 It shares the [transaction extractor](feature-contract.md) with training.
 See [evaluation](ml-evaluation.md) for regeneration and trust requirements.
 
-## Planned
+## Stream processing
 
-Consumers in fraud-detector-v1 will validate events, maintain account state,
-compute features, apply rules and a trained model, and persist results.
-The dead-letter topic is reserved for rejected events. A future consumer can
-load one Predictor at startup and score validated events. Hybrid policy,
-query endpoints and downstream deduplication remain future work.
+The detect profile runs sequential consumers in fraud-detector-v1. Each loads
+one trusted Predictor. PostgreSQL serializes updates for each account. The
+consumer commits offsets synchronously after a durable assessment or confirmed
+replay. See [processing flow](processing-flow.md) and [policy](scoring-policy.md).
+DLQ routing, retry and outage recovery are Milestone 5 work. Business endpoints
+and independent hybrid performance evaluation are also future work.

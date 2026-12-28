@@ -2,9 +2,9 @@
 
 An educational project for learning event-driven fraud detection with synthetic
 transactions. The producer publishes validated synthetic events to Kafka.
-Milestone 3 adds offline training, evaluation and standalone prediction.
-The schema and health API are in place. Consumer processing, transaction
-persistence, hybrid scoring and business endpoints remain planned.
+Milestone 4 consumes events and combines model and behavioral signals.
+PostgreSQL stores transactions, assessments and alerts. The API provides
+health checks only.
 
 See [architecture](docs/architecture.md) and [event contract](docs/event-contract.md).
 
@@ -68,6 +68,23 @@ docker compose run --rm producer --count 100 --tps 50
 See [simulation](docs/simulation.md) for reproducible runs, continuous
 streaming, delivery counters and shutdown behavior.
 
+## Stream consumer
+
+Complete setup including migrations. On a fresh clone generate the trusted
+local model once with the default offline training command above. Keep existing
+trusted artifacts when present. On an empty topic with no other group members
+run the following finite demonstration.
+
+```powershell
+.\.venv\Scripts\python.exe -m fraudstream.producer --count 500 --accounts 80 --tps 500
+.\.venv\Scripts\python.exe -m fraudstream.consumer --count 500 --model-dir artifacts/ml
+```
+
+Omit `--count` for continuous consumption. For Docker use
+`docker compose up -d --build --scale consumer=2 consumer`.
+Instances share offsets. Finite consumers wait for enough unread records.
+See [processing flow](docs/processing-flow.md) and [scoring policy](docs/scoring-policy.md).
+
 ## Health API
 
 ```powershell
@@ -82,12 +99,16 @@ Docker use `docker compose run --rm api alembic upgrade head`.
 
 ## Verification and shutdown
 
+The finalized local regression totals for Milestones 1, 2 and 3 were 37,
+61 and 98 tests respectively. Consumer integration tests train a small
+temporary model and use isolated databases and topics.
+
 ```powershell
 .\.venv\Scripts\ruff.exe check .
 .\.venv\Scripts\ruff.exe format --check .
 .\.venv\Scripts\pytest.exe -m unit
 .\.venv\Scripts\pytest.exe -m integration
-docker compose --profile app --profile stream down
+docker compose --profile app --profile stream --profile detect down
 ```
 
 Integration requires both services and initialized topics. Tests read Kafka

@@ -33,4 +33,28 @@ def score(payload: bytes):
 ```
 
 The positive class is synthetic anomaly (1). Scores must be finite within
-[0, 1]. The standalone ML cutoff is separate from any future risk policy.
+[0, 1]. The ML cutoff supplies one signal to [hybrid-v1](scoring-policy.md).
+
+## Observed account history
+
+These separate rule inputs never enter the v1 ML vector. For incoming UTC
+instant t, the SQL aggregate filters to this account, a different transaction
+ID and event_time < t. Equal and later events cannot enter the baseline.
+
+| Snapshot field | Definition |
+|---|---|
+| prior_count | All qualifying events |
+| count_5m | Count in [t − 5 minutes, t) |
+| count_1h | Count in [t − 1 hour, t) |
+| amount_1h_minor | Sum of paise in that hour |
+| mean_minor | All prior paise divided by prior_count |
+| amount_ratio | Current paise × prior_count divided by all prior paise |
+| device_seen | Any qualifying transaction with the current device |
+| late_event | t strictly below the locked maximum observed before processing |
+
+Lateness uses the observed maximum independently of baseline eligibility.
+With no earlier history, counts and sum are zero. Mean, ratio and device
+familiarity are null. Monetary sums are exact integers. Mean and ratio use
+Decimal arithmetic and serialize as decimal strings in JSONB. The snapshot
+also records rule parameters, ML threshold, ML signal and artifact_sha256. Earlier assessments
+are never revised when an out-of-order observation arrives.

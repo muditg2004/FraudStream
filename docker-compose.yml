@@ -74,6 +74,29 @@ services:
     entrypoint: ["python", "-m", "fraudstream.producer"]
     command: ["--count", "100"]
     stop_grace_period: 20s
+  consumer:
+    profiles: [detect]
+    build: .
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      TRANSACTION_TOPIC: ${TRANSACTION_TOPIC:-transactions.v1}
+      CONSUMER_GROUP_ID: ${CONSUMER_GROUP_ID:-fraud-detector-v1}
+      MODEL_DIR: /models
+    volumes:
+      - type: bind
+        source: ${MODEL_DIR:-./artifacts/ml}
+        target: /models
+        read_only: true
+        bind: {create_host_path: false}
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      topics: {condition: service_completed_successfully}
+    entrypoint: ["python", "-m", "fraudstream.consumer"]
+    stop_grace_period: 30s
   api:
     profiles: [app]
     build: .
