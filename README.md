@@ -1,159 +1,145 @@
 # FraudStream
 
-An educational project for learning event-driven fraud detection with synthetic
-transactions. The producer publishes validated synthetic events to Kafka.
-The consumer combines model and behavioral signals. Milestone 5 adds bounded
-database retries, acknowledged dead letters and recovery by replay.
-PostgreSQL stores transactions, assessments and alerts. The read-only API exposes
-committed decisions, behavioral evidence, alerts and database statistics.
+[![FraudStream CI on dev](https://github.com/muditg2004/FraudStream/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/muditg2004/FraudStream/actions/workflows/ci.yml?query=branch%3Adev)
 
-See [architecture](docs/architecture.md) and [event contract](docs/event-contract.md).
+An event-driven financial fraud detection experimentation platform that combines Kafka-based transaction streaming, stateful behavioral features, machine learning inference, reliable event processing and explainable historical risk assessments.
 
-## Local setup in PowerShell
+**Educational project • simulated transactions only.** Follow a transaction from Kafka to a stored decision, replay it, then inspect exactly which rules fired. The evaluation shows why catching more anomalies can make a review queue less useful.
 
-Use Python 3.12, Docker Desktop running Linux containers with Compose v2 or
-newer, and free local ports 5432, 9092 and 8000. Run from the repository root.
-The commands below use the virtual environment directly.
+[Demo walkthrough](docs/demo-guide.md) · [Architecture](docs/architecture.md) · [Results](docs/hybrid-evaluation.md) · [Troubleshooting](docs/troubleshooting.md)
+
+## How it works
+
+```mermaid
+flowchart LR
+    P[Synthetic producer] -->|account_id key| K[transactions.v1]
+    K --> C[Consumer group]
+    M[Trusted local pipeline] --> C
+    C -->|history and atomic writes| D[(PostgreSQL)]
+    C -->|permanent rejections| Q[transactions.dlq.v1]
+    A[FastAPI] -->|read committed decisions| D
+    U[Reviewer] -->|GET| A
+```
+
+- Generate live UTC events or repeat a seeded simulation. Offline labels stay out of the stream.
+- Serialize account updates in PostgreSQL. Combine spending, device and velocity evidence with a transaction-level ML estimate.
+- Store the decision, historical snapshot, model identity and optional alert together. Read them later without rerunning inference.
+- Commit explicit Kafka positions after durable processing, verified duplicate handling or confirmed dead-letter delivery.
+
+**Stack** · Python 3.12, Pydantic, confluent-kafka, Kafka 4.1.1 (KRaft), PostgreSQL 17.12, SQLAlchemy, Psycopg, Alembic, pandas, scikit-learn, FastAPI, Uvicorn, Docker Compose, pytest, Ruff and GitHub Actions.
+
+## Quick start in PowerShell
+
+Use a fresh checkout, uv, Python 3.12 and Docker Desktop with Linux containers and Compose v2. Free loopback ports 5432, 9092 and 8000. Run from the repository root in one shell with no inherited project settings. Stop on any command failure. Save the printed project name and keep the local .env for later restarts.
+
+### Prepare the environment and migrate
 
 ```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -c constraints.txt -e ".[dev]"
+$env:COMPOSE_PROJECT_NAME = 'fs' + [guid]::NewGuid().ToString('N').Substring(0,10)
+$env:COMPOSE_PROJECT_NAME
+$env:MODEL_DIR = './artifacts/demo'
+$py = '.\.venv\Scripts\python.exe'
+uv venv --python 3.12
+uv pip install -c constraints.txt -e ".[dev]"
+if ($LASTEXITCODE) {throw 'Installation failed'}
 if (!(Test-Path .env)) {
     (Get-Content .env.example).Replace('replace-with-local-password',[guid]::NewGuid().ToString('N')) | Set-Content .env -Encoding ascii
 }
-docker compose config --quiet
+docker compose --profile app --profile stream --profile detect config --quiet
 docker compose up -d --wait postgres kafka
 docker compose run --rm topics
-docker compose ps
 .\.venv\Scripts\alembic.exe upgrade head
-.\.venv\Scripts\alembic.exe current
 .\.venv\Scripts\alembic.exe check
 ```
 
-If using uv, replace the first two lines with `uv venv --python 3.12` and
-`uv pip install -c constraints.txt -e ".[dev]"`. Preserve the local .env after
-first startup. PostgreSQL initializes credentials only on a new volume.
-
-## Offline machine learning
-
-After installing the Python dependencies above, run either command without
-Kafka, PostgreSQL or a .env file. Existing environments need the updated pins.
+### Train a small local model and start two consumers and the API
 
 ```powershell
-.\.venv\Scripts\python.exe -m fraudstream.ml.train --size 3000 --accounts 150 --anomaly-rate 0.05 --output artifacts/smoke
-.\.venv\Scripts\python.exe -m fraudstream.ml.train
+if (Test-Path './artifacts/demo') {
+    throw 'Demo directory already exists. Reuse a trusted bundle or choose a fresh checkout.'
+} else {
+    & $py -m fraudstream.ml.train --size 3000 --accounts 150 --anomaly-rate 0.05 --output ./artifacts/demo
+    if ($LASTEXITCODE) {throw 'Training failed'}
+}
+docker compose build api consumer producer
+docker compose up -d --scale consumer=2 consumer api
 ```
 
-The default run creates local reports, plots and a trusted pipeline in
-`artifacts/ml`. See [evaluation](docs/ml-evaluation.md) and the
-[feature contract](docs/feature-contract.md). Training and evaluation use
-synthetic data exclusively. The selected logistic model scored 0.05491
-average precision and 0.70628 ROC-AUC on the held-out test set. At the frozen
-cutoff it achieved 9.72% precision and 8.30% recall (TN=14488, FP=223,
-FN=265, TP=24). Scores are uncalibrated estimates. Real-world fraud detection
-effectiveness has not been established.
+This creates a separate demonstration bundle. Use only trusted Joblib files. See [full training and validation](docs/ml-evaluation.md) for the original 100,000-row recipe.
 
-## Frozen hybrid evaluation
-
-**Hybrid-v1 flagged 75.43% of events for 75.17% recall and 1.65% precision.**
-Its F1 was 0.03229 and ROC-AUC was 0.49900. ML alone had higher precision,
-F1, average precision and ROC-AUC. Hybrid found 101 additional anomalies
-at the cost of 6,543 additional false positives. Compressed replay time
-triggered velocity for every event with sufficient history. The simulator
-does not explicitly generate anomaly-specific velocity bursts. These
-synthetic results do not establish real-world fraud effectiveness.
-
-The [9,000-event evaluation](docs/hybrid-evaluation.md) includes paired
-comparisons, reproduction instructions and a separate 511-record Kafka run.
-
-## Synthetic producer
-
-After setup, choose either host or Docker execution. Both examples use live
-UTC timestamps and a fresh account population. For exact replay, specify
-`--start`, `--seed` and `--simulation-id` and keep generator settings identical.
-Use a new simulation ID whenever those inputs change to avoid conflicting IDs.
+### Publish one deterministic batch
 
 ```powershell
-.\.venv\Scripts\python.exe -m fraudstream.producer --count 1000 --tps 250
-docker compose build producer
-docker compose run --rm producer --count 100 --tps 50
+$batch = @('--count','100','--accounts','8','--seed','84','--simulation-id','review8','--start','2027-02-01T00:00:00Z','--tps','50')
+& $py -m fraudstream.producer @batch
+docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:29092 --describe --group fraud-detector-v1
 ```
 
-See [simulation](docs/simulation.md) for reproducible runs, continuous
-streaming, delivery counters and shutdown behavior.
+Wait for all three partitions to show zero lag and numeric committed offsets. Repeat only the group query while waiting. Omit `--start` and `--simulation-id` for a fresh live population.
 
-## Stream consumer
+### Inspect the results
 
-Complete setup including migrations. On a fresh clone generate the trusted
-local model once with the default offline training command above. Keep existing
-trusted artifacts when present. On an empty topic with no other group members
-run the following finite demonstration.
+Open [Swagger UI](http://127.0.0.1:8000/docs) or run these GET requests.
 
 ```powershell
-.\.venv\Scripts\python.exe -m fraudstream.producer --count 500 --accounts 80 --tps 500
-.\.venv\Scripts\python.exe -m fraudstream.consumer --count 500 --model-dir artifacts/ml
+$base = 'http://127.0.0.1:8000'
+Invoke-RestMethod "$base/health/live" | ConvertTo-Json -Depth 5
+Invoke-RestMethod "$base/health/ready" | ConvertTo-Json -Depth 5
+Invoke-RestMethod "$base/api/v1/stats" | ConvertTo-Json -Depth 5
+$page = Invoke-RestMethod "$base/api/v1/transactions?limit=3"
+$page.items | Format-Table transaction_id,risk_level,amount_minor
+Invoke-RestMethod "$base/api/v1/alerts?risk_level=HIGH&limit=3" | ConvertTo-Json -Depth 5
 ```
 
-Omit `--count` for continuous consumption. For Docker use
-`docker compose up -d --build --scale consumer=2 consumer`.
-Instances share offsets. Permanent input errors count toward --count once
-resolved through the [DLQ](docs/dlq-contract.md). On unresolved failure,
-inspect the logs and follow [recovery and outage tests](docs/failure-recovery.md).
-Finite consumers wait for enough unread records.
-See [processing flow](docs/processing-flow.md) and [scoring policy](docs/scoring-policy.md).
+For replay, rejection handling and historical evidence, continue with the [demo guide](docs/demo-guide.md). For a host-only consumer, stop the Compose consumers first and run `& $py -m fraudstream.consumer --model-dir $env:MODEL_DIR`.
 
-## Read-only REST API
+## What was verified
 
-After the database migration above, start the API and open
-[Swagger UI](http://127.0.0.1:8000/docs). The API needs PostgreSQL only.
-It reads the original decisions even when Kafka and the consumer are offline.
-An empty migrated database returns empty lists and zero counts.
+In the [Milestone 7 stream run](docs/hybrid-evaluation.md), two consumers shared three source partitions. All **511 Kafka records** reconciled to 500 unique valid transactions, five identical replays and six permanent rejections delivered to the DLQ. PostgreSQL held 500 assessments and 253 alerts. Lag reached zero at the measured catch-up point. These are local observations for that input and model.
 
-```powershell
-docker compose up -d --build api
-Invoke-RestMethod http://127.0.0.1:8000/health/live
-Invoke-RestMethod http://127.0.0.1:8000/health/ready
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/stats
-$page = Invoke-RestMethod 'http://127.0.0.1:8000/api/v1/transactions?limit=5'
-$page.items
-Invoke-RestMethod 'http://127.0.0.1:8000/api/v1/alerts?risk_level=HIGH'
-```
+### Detection trade-offs
 
-See the [API contract](docs/api-contract.md) for detail endpoints, filters,
-cursor examples and score interpretation. This unauthenticated demonstration
-is for local synthetic data only.
+| Synthetic evaluation | Precision | Recall | F1 | Average precision | ROC-AUC |
+|---|---:|---:|---:|---:|---:|
+| M3 held-out ML, 15,000 events | 9.72% | 8.30% | 0.08955 | 0.05491 | 0.70628 |
+| M7 ML-only, 9,000 events | 7.59% | 7.38% | 0.07483 | 0.05380 | 0.72989 |
+| M7 hybrid-v1, same 9,000 | 1.65% | 75.17% | 0.03229 | 0.01653 | 0.49900 |
 
-Allow a few seconds for startup. For a host process instead, run
-`.\.venv\Scripts\uvicorn.exe fraudstream.api.main:app --no-access-log`. For migrations inside
-Docker use `docker compose run --rm api alembic upgrade head`.
+**Hybrid flagged 75.43% of events.** It found 101 additional anomalies and introduced 6,543 additional false positives versus ML alone. Recall rose while precision, F1 and ranking quality fell. Each compressed replay population fit inside five minutes, activating velocity on every event with sufficient history. The simulator does not explicitly model anomaly-specific bursts.
 
-## Verification and shutdown
+M3 and M7 used different populations. ML estimates are uncalibrated and hybrid scores are ordinal. Synthetic anomaly labels cannot establish real-world financial fraud effectiveness.
 
-The finalized local regression totals for Milestones 1, 2 and 3 were 37,
-61 and 98 tests respectively. Consumer integration tests train a small
-temporary model and use isolated databases and topics.
+## Reliability and limits
+
+At-least-once processing with idempotent database effects. Kafka and PostgreSQL commit separately. A crash can cause replay or duplicate dead letters. Recovery depends on retained records and intact storage. Bounded retries cover selected database failures. Unresolved failures require investigation and manual restart.
+
+One broker, one database, plaintext local connections and an unauthenticated API limit this deployment to private experiments. API readiness does not measure ingestion freshness.
+
+## Test and shut down
+
+The verified suite contains 236 tests. Integration needs healthy Kafka and PostgreSQL, initialized topics and a database role with CREATEDB. Tests use temporary models and isolated test resources. Run before shutdown.
 
 ```powershell
 .\.venv\Scripts\ruff.exe check .
 .\.venv\Scripts\ruff.exe format --check .
 .\.venv\Scripts\pytest.exe -m unit
 .\.venv\Scripts\pytest.exe -m integration
-docker compose --profile app --profile stream --profile detect down
+docker compose --profile app --profile detect --profile stream down
 ```
 
-Integration requires both services and initialized topics. Tests read Kafka
-metadata, create and delete a unique Kafka topic, and migrate a temporary database using
-the local role's CREATEDB privilege. Infrastructure failures fail the tests.
-Only on a disposable database, run `.\.venv\Scripts\alembic.exe downgrade base`
-to drop all four tables, then repeat the upgrade. Shutdown retains named volumes.
-GNU Make targets are optional.
+Shutdown retains named volumes. Restore the same project name and model path to resume.
 
-## Stack and limitations
+## Repository map
 
-Python 3.12, Pydantic v2 and Pydantic Settings, FastAPI/Uvicorn, confluent-kafka,
-Kafka 4.1.1 in KRaft mode, PostgreSQL 17.12, SQLAlchemy 2, Psycopg 3, Alembic,
-Pytest, Ruff, Docker Compose and GitHub Actions.
+| Path | Responsibility |
+|---|---|
+| `src/fraudstream/common`, `producer` | [Event contract](docs/event-contract.md), [simulation](docs/simulation.md) and publishing |
+| `src/fraudstream/consumer`, `database`, `migrations/` | [Processing](docs/processing-flow.md), [dead letters](docs/dlq-contract.md), [recovery](docs/failure-recovery.md) and schema |
+| `src/fraudstream/features`, `detection`, `ml` | [Features](docs/feature-contract.md), [policy](docs/scoring-policy.md), training and evaluation |
+| `src/fraudstream/api` | [Read API and pagination](docs/api-contract.md) |
+| `tests/`, `scripts/`, `.github/workflows/` | Regression tests, isolated experiments and CI |
+| `docs/` | Technical references, [interview questions](docs/interview-guide.md) and [resume guidance](docs/resume-guide.md) |
 
-Single broker, single database, plaintext development networking and no high
-availability. API readiness checks PostgreSQL connectivity, migration and table access. Replays can duplicate events.
-Use synthetic data only. Keep secrets in the ignored .env file.
+## Future work
+
+Predefine more realistic arrival patterns and anomaly bursts, then evaluate fresh populations against a review budget. Profiling long account histories and testing replicated infrastructure are separate engineering experiments.

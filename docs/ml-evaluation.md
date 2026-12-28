@@ -4,11 +4,16 @@
 
 Use Python 3.12 and the pinned environment in the README. The first command
 runs the small configuration used in unit tests. The second explicitly spells
-out all defaults. Output paths are overwritten on rerun.
+out the full recipe with a separate output directory. Training overwrites files on rerun.
+Use only unused paths. The CLI default artifacts/ml may contain the original frozen model.
 
 ```powershell
-.\.venv\Scripts\python.exe -m fraudstream.ml.train --size 3000 --accounts 150 --anomaly-rate 0.05 --output artifacts/smoke
-.\.venv\Scripts\python.exe -m fraudstream.ml.train --size 100000 --accounts 5000 --anomaly-rate 0.02 --seed 42 --start 2026-01-01T00:00:00Z --simulation-id offline-v1 --output artifacts/ml
+if (!(Test-Path artifacts/smoke)) {
+    .\.venv\Scripts\python.exe -m fraudstream.ml.train --size 3000 --accounts 150 --anomaly-rate 0.05 --output artifacts/smoke
+} else { throw 'Choose a fresh output path' }
+if (!(Test-Path artifacts/full-recipe)) {
+    .\.venv\Scripts\python.exe -m fraudstream.ml.train --size 100000 --accounts 5000 --anomaly-rate 0.02 --seed 42 --start 2026-01-01T00:00:00Z --simulation-id offline-v1 --output artifacts/full-recipe
+} else { throw 'Choose a fresh output path' }
 ```
 
 ## Generation and leakage controls

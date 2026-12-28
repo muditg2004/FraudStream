@@ -84,9 +84,9 @@ Finite and continuous runs both support two clocks.
 Both modes pace publication using monotonic deadlines. Catch-up bursts are
 possible after backpressure.
 
-The Python simulator yields a Sample containing event and anomalous. The label
-exists only in memory. The publisher receives only the TransactionEvent for
-serialization. No offline dataset is written.
+The Python simulator yields a Sample containing event and anomalous. During streaming the label stays in memory. The separate offline
+hybrid evaluation retains labels locally for analysis. The publisher receives only the TransactionEvent for
+serialization. The producer writes no dataset.
 
 ## Delivery and shutdown
 

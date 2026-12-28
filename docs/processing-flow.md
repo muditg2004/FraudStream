@@ -2,10 +2,10 @@
 
 ## PowerShell startup
 
-Run the README dependency and .env setup. Only on a fresh clone without a
-trusted model, run `.\.venv\Scripts\python.exe -m fraudstream.ml.train` once.
-The default location is artifacts/ml. Joblib must come from a trusted source.
-Checksums alone cannot authenticate it. Keep generated files out of Git.
+Use the [README](../README.md) environment, .env and separate trusted demo model.
+For this alternative host workflow skip the Compose consumer startup. Keep
+MODEL_DIR set to the trained directory. The default without an override is
+artifacts/ml. Joblib requires a trusted source. Keep generated files out of Git.
 
 ```powershell
 docker compose up -d --wait postgres kafka

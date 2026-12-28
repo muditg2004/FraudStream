@@ -41,4 +41,4 @@ encoding, JSON, schema and key errors and conflicting reuse of a transaction
 UUID follow the [dead-letter contract](dlq-contract.md). A matching UUID and
 identical validated content require complete persisted effects before
 acknowledgment. A missing assessment or inconsistent snapshot stops processing.
-The transaction schema and account partition key are unchanged.
+The version remains 1 and the partition key remains account_id.

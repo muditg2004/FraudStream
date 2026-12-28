@@ -302,6 +302,7 @@ not authenticate a model.
 
 ```powershell
 $env:COMPOSE_PROJECT_NAME = 'fsm7lab'
+$env:MODEL_DIR = './artifacts/ml'
 $py = '.\.venv\Scripts\python.exe'
 docker compose up -d --wait postgres kafka
 docker compose run --rm topics
