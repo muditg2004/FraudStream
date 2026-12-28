@@ -23,6 +23,8 @@ All fields are required. Unknown fields, including ground-truth labels, are reje
 
 - Version is integer 1. Transaction ID is a UUID.
 - Account, merchant and device IDs each contain 1–64 non-whitespace characters.
+  U+0000 is forbidden in all three because PostgreSQL text cannot store it.
+  Such events follow the SCHEMA dead-letter path before any database write.
 - Use an ISO 8601 timestamp with T and Z or an explicit offset. Serialization normalizes to UTC.
 - Amount is an integer from 1 through 9223372036854775807 paise. Currency is INR.
 - Channels are `online`, `pos` and `atm`.

@@ -53,6 +53,19 @@ cutoff it achieved 9.72% precision and 8.30% recall (TN=14488, FP=223,
 FN=265, TP=24). Scores are uncalibrated estimates. Real-world fraud detection
 effectiveness has not been established.
 
+## Frozen hybrid evaluation
+
+**Hybrid-v1 flagged 75.43% of events for 75.17% recall and 1.65% precision.**
+Its F1 was 0.03229 and ROC-AUC was 0.49900. ML alone had higher precision,
+F1, average precision and ROC-AUC. Hybrid found 101 additional anomalies
+at the cost of 6,543 additional false positives. Compressed replay time
+triggered velocity for every event with sufficient history. The simulator
+does not explicitly generate anomaly-specific velocity bursts. These
+synthetic results do not establish real-world fraud effectiveness.
+
+The [9,000-event evaluation](docs/hybrid-evaluation.md) includes paired
+comparisons, reproduction instructions and a separate 511-record Kafka run.
+
 ## Synthetic producer
 
 After setup, choose either host or Docker execution. Both examples use live

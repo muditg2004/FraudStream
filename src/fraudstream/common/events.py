@@ -12,7 +12,7 @@ from pydantic import (
 )
 
 Identifier = Annotated[
-    str, StringConstraints(min_length=1, max_length=64, pattern=r"^\S+$")
+    str, StringConstraints(min_length=1, max_length=64, pattern=r"^[^\s\x00]+$")
 ]
 
 

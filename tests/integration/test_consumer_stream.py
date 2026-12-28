@@ -1,3 +1,4 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
 from threading import Event, Timer
@@ -562,3 +563,30 @@ def test_stream_to_rest(database, predictor, isolated):
         assert item["feature_snapshot"]["artifact_sha256"] == predictor.artifact_sha256
         assert item["risk_level"] == "HIGH"
         assert http.get("/api/v1/alerts/" + item["alert_id"]).json() == item
+
+
+def test_null_identifiers(database, predictor, isolated):
+    tx = next(samples(Simulation())).event
+    p = kafka_producer(isolated.kafka_bootstrap_servers)
+    errors = []
+    for field in ["account_id", "merchant_id", "device_id"]:
+        raw = tx.model_dump(mode="json") | {field: "bad\x00value"}
+        p.produce(
+            isolated.transaction_topic,
+            key=raw["account_id"].encode(),
+            value=json.dumps(raw).encode(),
+            on_delivery=lambda e, m: errors.append(e),
+        )
+    assert p.flush(10) == 0 and errors == [None] * 3
+    publish(isolated, [tx])
+    proc = Processor(session_factory(database), predictor, isolated.rules)
+    counters = Counters()
+    run_until_failure(isolated, proc, counters, 4)
+    assert counters.dead_lettered == counters.invalid == 3
+    assert counters.committed_offsets == position(isolated) == 4
+    assert counters.processed == 1 and counters.retries == 0
+    assert [(d.source_offset, d.code) for d in letters(isolated)] == [
+        (i, "SCHEMA") for i in range(3)
+    ]
+    with proc.sessions() as db:
+        assert db.get(RiskAssessment, tx.transaction_id)

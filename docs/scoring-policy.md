@@ -42,5 +42,5 @@ fine-grained ordering. The service stores one alert for MEDIUM or HIGH.
 
 These fictional policies have no banking validation. Compressed simulation
 time can trigger velocity frequently. Alert volume does not measure fraud
-prevalence or prove better classification. Independent evaluation requires
-fresh populations and remains future work.
+prevalence or prove better classification. See the [frozen comparison](hybrid-evaluation.md)
+for measured trade-offs on three fresh synthetic populations.
